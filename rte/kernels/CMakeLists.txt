@@ -1,14 +1,29 @@
 add_library(rtekernels OBJECT mo_rte_kind.F90)
 
 if(RTE_KERNEL_MODE STREQUAL "extern")
-  target_sources(
-    rtekernels
-    PRIVATE # cmake-format: sort
-            api/mo_fluxes_broadband_kernels.F90
-            api/mo_optical_props_kernels.F90
-            api/mo_rte_solver_kernels.F90
-            api/mo_rte_util_array.F90
+  # Auto-generate API-only modules from the kernel implementations (issue #357).
+  set(_extern_kernels
+      mo_fluxes_broadband_kernels.F90
+      mo_optical_props_kernels.F90
+      mo_rte_solver_kernels.F90
+      mo_rte_util_array.F90
   )
+  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/api)
+  set(_generated_api_sources)
+  foreach(_kernel ${_extern_kernels})
+    set(_impl ${CMAKE_CURRENT_SOURCE_DIR}/${_kernel})
+    set(_api ${CMAKE_CURRENT_BINARY_DIR}/api/${_kernel})
+    add_custom_command(
+      OUTPUT ${_api}
+      COMMAND
+        ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/fortran_api_generator.py
+        -if ${_impl} -of ${_api}
+      DEPENDS ${_impl} ${CMAKE_SOURCE_DIR}/fortran_api_generator.py
+      COMMENT "Generating API module for ${_kernel}"
+    )
+    list(APPEND _generated_api_sources ${_api})
+  endforeach()
+  target_sources(rtekernels PRIVATE ${_generated_api_sources})
 else()
   target_sources(
     rtekernels
